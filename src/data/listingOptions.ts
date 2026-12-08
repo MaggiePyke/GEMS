@@ -72,6 +72,6 @@ export const CATEGORIES = [
   "Other",
 ] as const;
 
-// Most products one sign-up can include. More can be added later by the admin.
-// (It also keeps each upload under Vercel's 4.5 MB request limit.)
-export const MAX_PRODUCTS = 5;
+// A generous safety limit on products in one sign-up, to stop abuse.
+// Owners won't normally get anywhere near it.
+export const MAX_PRODUCTS = 100;

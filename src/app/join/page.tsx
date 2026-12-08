@@ -24,8 +24,8 @@ export default function JoinPage() {
         </h1>
         <p className="mt-4 text-lg text-gray-600">
           GEMS helps shoppers find local alternatives to things they love. Tell
-          us about your shop and a few products. We review every business before
-          it appears on the site. It&apos;s free.
+          us about your shop and build your catalog. We review every business
+          before it appears on the site. It&apos;s free.
         </p>
         <JoinForm />
       </div>

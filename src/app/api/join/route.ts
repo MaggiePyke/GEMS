@@ -1,4 +1,7 @@
 // SERVER CODE: receives a business sign-up from the /join form and saves it.
+// Photos don't come through here (Vercel only accepts small requests). Instead,
+// we reply with a one-time upload link per product, and the visitor's browser
+// sends each photo straight to Supabase storage with it.
 // Every new business is saved as "pending", so nothing appears on the site until
 // the GEMS admin approves it. We never trust what the browser sends: every field
 // is checked again here, and visitors can't set things like "approved" or "verified".
@@ -13,10 +16,6 @@ import {
 import { getSupabaseAdmin, PHOTO_BUCKET } from "@/lib/supabaseAdmin";
 
 export const maxDuration = 60;
-
-// Photos are shrunk in the browser first, so each should be well under this.
-const MAX_PHOTO_BYTES = 1.5 * 1024 * 1024;
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const optionalText = (max: number) => z.string().trim().max(max);
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
@@ -71,27 +70,21 @@ function errorResponse(message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  // 1. Read the form. The text answers arrive as one JSON "details" field,
-  //    and each product photo as its own file ("photo-0", "photo-1", ...).
-  let form: FormData;
+  // 1. Read and check the answers.
+  let raw: unknown;
   try {
-    form = await request.formData();
+    raw = await request.json();
   } catch {
     return errorResponse("We couldn't read that form. Please try again.", 400);
   }
 
   // A hidden "trap" field that people never see, but spam robots fill in.
   // Pretend it worked, so robots don't learn to avoid it.
-  if (String(form.get("company_fax") ?? "") !== "") {
-    return Response.json({ ok: true });
+  const trap = (raw as { company_fax?: unknown } | null)?.company_fax;
+  if (typeof trap === "string" && trap !== "") {
+    return Response.json({ ok: true, uploads: [] });
   }
 
-  let raw: unknown;
-  try {
-    raw = JSON.parse(String(form.get("details") ?? ""));
-  } catch {
-    return errorResponse("We couldn't read that form. Please try again.", 400);
-  }
   const parsed = SignUp.safeParse(raw);
   if (!parsed.success) {
     const badWebsite = parsed.error.issues.some((i) => i.message === "website");
@@ -110,29 +103,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // 2. Check the photos. Every product needs one: it shows the business really
-  //    sells it, and gives shoppers something to look at.
-  const photos: File[] = [];
-  for (const [i, product] of signUp.products.entries()) {
-    const photo = form.get(`photo-${i}`);
-    if (!(photo instanceof File) || photo.size === 0) {
-      return errorResponse(`Please add a photo for "${product.name}".`, 400);
-    }
-    if (!PHOTO_TYPES.includes(photo.type)) {
-      return errorResponse(
-        `The photo for "${product.name}" didn't upload properly. Please choose it again.`,
-        400,
-      );
-    }
-    if (photo.size > MAX_PHOTO_BYTES) {
-      return errorResponse(
-        `The photo for "${product.name}" is too large. Please choose a smaller one.`,
-        413,
-      );
-    }
-    photos.push(photo);
-  }
-
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return errorResponse(
@@ -141,7 +111,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // 3. Save the business. Its status starts as "pending" (set by the database).
+  // 2. Save the business. Its status starts as "pending" (set by the database).
   const area = NEIGHBOURHOODS.find((n) => n.name === signUp.neighbourhood);
   const { data: business, error: businessError } = await supabase
     .from("businesses")
@@ -171,20 +141,20 @@ export async function POST(request: Request) {
     );
   }
 
-  // 4. Upload the photos and save the products. If anything fails, undo it all,
-  //    so we never keep a half-saved sign-up.
-  const uploadedPaths: string[] = [];
+  // 3. For each product, pick where its photo will be stored and make a
+  //    one-time upload link for exactly that spot (valid for 2 hours, and the
+  //    storage area only accepts JPG/PNG/WebP photos up to 5 MB). Then save the
+  //    products. If anything fails, undo it all, so we never keep half a sign-up.
   try {
+    const uploads: { signedUrl: string }[] = [];
     const productRows = [];
-    for (const [i, product] of signUp.products.entries()) {
-      const photo = photos[i];
-      const extension = photo.type.split("/")[1].replace("jpeg", "jpg");
-      const photoPath = `${business.id}/${crypto.randomUUID()}.${extension}`;
-      const { error } = await supabase.storage
+    for (const product of signUp.products) {
+      const photoPath = `${business.id}/${crypto.randomUUID()}.jpg`;
+      const { data, error } = await supabase.storage
         .from(PHOTO_BUCKET)
-        .upload(photoPath, photo, { contentType: photo.type });
-      if (error) throw error;
-      uploadedPaths.push(photoPath);
+        .createSignedUploadUrl(photoPath);
+      if (error || !data) throw error ?? new Error("No upload link");
+      uploads.push({ signedUrl: data.signedUrl });
       productRows.push({
         business_id: business.id,
         name: product.name,
@@ -197,18 +167,16 @@ export async function POST(request: Request) {
 
     const { error } = await supabase.from("products").insert(productRows);
     if (error) throw error;
+
+    // In the same order as the products the browser sent.
+    return Response.json({ ok: true, uploads });
   } catch (error) {
     console.error("Saving products failed:", error);
-    if (uploadedPaths.length > 0) {
-      await supabase.storage.from(PHOTO_BUCKET).remove(uploadedPaths);
-    }
     // Deleting the business also deletes any of its products (see schema.sql).
     await supabase.from("businesses").delete().eq("id", business.id);
     return errorResponse(
-      "We couldn't save your products. Please try again later.",
+      "We couldn't save your catalog. Please try again later.",
       502,
     );
   }
-
-  return Response.json({ ok: true });
 }

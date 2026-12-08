@@ -25,17 +25,16 @@ type ProductDraft = {
 
 type Status =
   | { state: "editing" }
-  | { state: "sending" }
+  | { state: "sending"; message: string }
   | { state: "error"; message: string }
-  | { state: "done" };
+  | { state: "done"; photosMissing: number };
 
 const MAX_ORIGINAL_PHOTO_BYTES = 10 * 1024 * 1024;
 const LISTING_PHOTO_SIDE_PX = 1200; // big enough for a product card
 
-let nextKey = 1;
-function emptyProduct(): ProductDraft {
+function emptyProduct(key: number): ProductDraft {
   return {
-    key: nextKey++,
+    key,
     name: "",
     category: "",
     priceCad: "",
@@ -52,7 +51,7 @@ const hintClass = "mt-1 text-sm text-gray-500";
 
 export default function JoinForm() {
   const [products, setProducts] = useState<ProductDraft[]>(() => [
-    emptyProduct(),
+    emptyProduct(0),
   ]);
   const [ecoCertified, setEcoCertified] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -99,6 +98,13 @@ export default function JoinForm() {
     updateProduct(key, { photo: { file, previewUrl } });
   }
 
+  // Gives each new product its own number, so React can tell them apart.
+  const nextKey = useRef(1);
+  function addProduct() {
+    const key = nextKey.current++;
+    setProducts((current) => [...current, emptyProduct(key)]);
+  }
+
   function removeProduct(key: number) {
     setPhoto(key, null);
     setProducts((current) => current.filter((p) => p.key !== key));
@@ -127,44 +133,14 @@ export default function JoinForm() {
       return;
     }
 
-    setStatus({ state: "sending" });
-
-    const body = new FormData();
-    body.append("company_fax", text("company_fax")); // the spam trap
-    body.append(
-      "details",
-      JSON.stringify({
-        businessName: text("businessName"),
-        description: text("description"),
-        address: text("address"),
-        neighbourhood: text("neighbourhood"),
-        website: text("website"),
-        ownerName: text("ownerName"),
-        contactEmail: text("contactEmail"),
-        contactPhone: text("contactPhone"),
-        blackOwned: fields.get("blackOwned") === "on",
-        ecoCertified: fields.get("ecoCertified") === "on",
-        ecoCertification: text("ecoCertification"),
-        agreed: fields.get("agreed") === "on",
-        products: products.map((p) => ({
-          name: p.name.trim(),
-          category: p.category,
-          description: p.description.trim(),
-          priceCad: Number(p.priceCad),
-        })),
-      }),
-    );
-
-    // Shrink each photo before sending, so the upload is quick and small.
+    // Shrink every photo first, so we find unreadable ones before saving anything.
+    setStatus({ state: "sending", message: "Preparing your photos…" });
+    const smallPhotos: Blob[] = [];
     try {
-      for (const [i, product] of products.entries()) {
-        if (product.photo) {
-          const small = await shrinkPhoto(
-            product.photo.file,
-            LISTING_PHOTO_SIDE_PX,
-          );
-          body.append(`photo-${i}`, small, `photo-${i}.jpg`);
-        }
+      for (const product of products) {
+        smallPhotos.push(
+          await shrinkPhoto(product.photo!.file, LISTING_PHOTO_SIDE_PX),
+        );
       }
     } catch {
       setStatus({
@@ -175,8 +151,36 @@ export default function JoinForm() {
       return;
     }
 
+    // Send the answers. The server saves them and replies with one upload
+    // link per product, in the same order.
+    setStatus({ state: "sending", message: "Sending your details…" });
+    let uploads: { signedUrl: string }[];
     try {
-      const response = await fetch("/api/join", { method: "POST", body });
+      const response = await fetch("/api/join", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          company_fax: text("company_fax"), // the spam trap
+          businessName: text("businessName"),
+          description: text("description"),
+          address: text("address"),
+          neighbourhood: text("neighbourhood"),
+          website: text("website"),
+          ownerName: text("ownerName"),
+          contactEmail: text("contactEmail"),
+          contactPhone: text("contactPhone"),
+          blackOwned: fields.get("blackOwned") === "on",
+          ecoCertified: fields.get("ecoCertified") === "on",
+          ecoCertification: text("ecoCertification"),
+          agreed: fields.get("agreed") === "on",
+          products: products.map((p) => ({
+            name: p.name.trim(),
+            category: p.category,
+            description: p.description.trim(),
+            priceCad: Number(p.priceCad),
+          })),
+        }),
+      });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         setStatus({
@@ -186,15 +190,41 @@ export default function JoinForm() {
         });
         return;
       }
-      setStatus({ state: "done" });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      uploads = data.uploads;
     } catch {
       setStatus({
         state: "error",
         message:
           "We couldn't reach GEMS. Check your internet connection and try again.",
       });
+      return;
     }
+
+    // Upload each photo straight to storage, trying up to 3 times each.
+    let failed = 0;
+    for (const [i, upload] of uploads.entries()) {
+      setStatus({
+        state: "sending",
+        message: `Uploading photo ${i + 1} of ${uploads.length}…`,
+      });
+      let uploaded = false;
+      for (let attempt = 0; attempt < 3 && !uploaded; attempt++) {
+        try {
+          const response = await fetch(upload.signedUrl, {
+            method: "PUT",
+            headers: { "content-type": "image/jpeg", "x-upsert": "false" },
+            body: smallPhotos[i],
+          });
+          uploaded = response.ok;
+        } catch {
+          // network hiccup: try again
+        }
+      }
+      if (!uploaded) failed++;
+    }
+
+    setStatus({ state: "done", photosMissing: failed });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   if (status.state === "done") {
@@ -210,6 +240,15 @@ export default function JoinForm() {
           We&apos;ll review it and may email you with questions. It will appear
           on GEMS once it&apos;s approved.
         </p>
+        {status.photosMissing > 0 && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-4 py-2 text-amber-900">
+            {status.photosMissing === 1
+              ? "1 photo didn't upload."
+              : `${status.photosMissing} photos didn't upload.`}{" "}
+            Your details are saved, and GEMS will contact you to get the missing
+            photos.
+          </p>
+        )}
         <Link
           href="/"
           className="mt-6 inline-block rounded-full bg-emerald-600 px-6 py-3 font-semibold text-white hover:bg-emerald-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
@@ -359,14 +398,21 @@ export default function JoinForm() {
         )}
       </fieldset>
 
-      {/* 3. Products */}
+      {/* 3. The catalog: the products the business sells */}
       <fieldset className="space-y-6">
         <legend className="text-xl font-bold text-gray-900">
-          Your products
+          Your catalog
         </legend>
         <p className="text-sm text-gray-600">
-          Add up to {MAX_PRODUCTS} products to start. Each product needs a clear
-          photo, so shoppers can see what you sell.
+          Add the products you sell. Each one needs a clear photo, so shoppers
+          can see exactly what theycan see what you sell.apos;d be buying.
+        </p>
+        <p className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span className="font-semibold">
+            You&apos;re free to add as many products as you like.
+          </span>{" "}
+          The more products in your catalog, the more often your business can
+          show up when shoppers search.
         </p>
 
         {products.map((product, index) => (
@@ -532,16 +578,19 @@ export default function JoinForm() {
           </p>
         )}
 
-        {products.length < MAX_PRODUCTS && (
+        {products.length < MAX_PRODUCTS ? (
           <button
             type="button"
-            onClick={() =>
-              setProducts((current) => [...current, emptyProduct()])
-            }
+            onClick={() => addProduct()}
             className="rounded-full border border-emerald-600 px-5 py-2 font-semibold text-emerald-700 hover:bg-emerald-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-200"
           >
-            + Add another product
+            + Add a product to your catalog
           </button>
+        ) : (
+          <p className="text-sm text-gray-600">
+            That&apos;s the most for one sign-up. Send these for review, and
+            contact GEMS to add more.
+          </p>
         )}
       </fieldset>
 
@@ -636,7 +685,7 @@ export default function JoinForm() {
         disabled={sending}
         className="w-full rounded-full bg-emerald-600 px-8 py-4 text-lg font-semibold text-white shadow-lg transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300 disabled:cursor-wait disabled:opacity-70 sm:w-auto"
       >
-        {sending ? "Sending…" : "Send for review"}
+        {status.state === "sending" ? status.message : "Send for review"}
       </button>
       <p className="text-sm text-gray-500">* means required.</p>
     </form>
