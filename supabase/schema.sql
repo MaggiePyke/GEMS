@@ -1,6 +1,6 @@
 -- GEMS database setup. Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
 -- (This is the full, up-to-date setup for a brand-new database. The live database
--- was set up with an earlier version, then updated with 002_more_filters.sql.)
+-- was set up with an earlier version, then updated with 002_more_filters.sql and 003_instagram.sql.)
 -- It creates the tables for businesses and their products, and a storage area for photos.
 
 -- Businesses that sign up (or that the GEMS admin adds).
@@ -13,6 +13,7 @@ create table public.businesses (
   latitude double precision,
   longitude double precision,
   website text check (char_length(website) <= 300),
+  instagram text check (char_length(instagram) <= 30), -- handle, without the @ (a business gives this, a website, or both)
 
   -- Private contact details: never shown on the public site.
   owner_name text not null check (char_length(owner_name) <= 120),
@@ -29,7 +30,11 @@ create table public.businesses (
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   admin_notes text,
   created_at timestamptz not null default now(),
-  reviewed_at timestamptz
+  reviewed_at timestamptz,
+
+  -- Every business needs an Instagram, a website, or both.
+  constraint businesses_instagram_or_website
+    check (instagram is not null or website is not null)
 );
 
 -- Products each business sells.

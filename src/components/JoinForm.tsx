@@ -117,6 +117,18 @@ export default function JoinForm() {
     const fields = new FormData(event.currentTarget);
     const text = (name: string) => String(fields.get(name) ?? "").trim();
 
+    // An Instagram, a website, or both: never neither.
+    if (text("instagram") === "" && text("website") === "") {
+      setStatus({
+        state: "error",
+        message: "Please add your Instagram, your website, or both.",
+      });
+      const box = document.getElementById("instagram");
+      box?.scrollIntoView({ behavior: "smooth", block: "center" });
+      box?.focus({ preventScroll: true });
+      return;
+    }
+
     // Every product needs a photo. Point the owner to the first one missing.
     setTriedToSend(true);
     const missing = products.findIndex((p) => p.photo === null);
@@ -168,6 +180,7 @@ export default function JoinForm() {
           address: text("address"),
           neighbourhood: text("neighbourhood"),
           website: text("website"),
+          instagram: text("instagram"),
           ownerName: text("ownerName"),
           contactEmail: text("contactEmail"),
           contactPhone: text("contactPhone"),
@@ -334,18 +347,48 @@ export default function JoinForm() {
             We use this to show shoppers roughly how far away you are.
           </p>
         </div>
-        <div>
-          <label htmlFor="website" className={labelClass}>
-            Website or Instagram link
-          </label>
-          <input
-            id="website"
-            name="website"
-            maxLength={300}
-            placeholder="myshop.ca"
-            className={inputClass}
-          />
-        </div>
+        <fieldset aria-describedby="online-hint">
+          <legend className={labelClass}>
+            Instagram and website * (at least one)
+          </legend>
+          <p id="online-hint" className={hintClass}>
+            Add your Instagram, your website, or both, so GEMS can confirm your
+            business is real. An Instagram account must be active and show your
+            products.
+          </p>
+          <div className="mt-2 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="instagram"
+                className="block text-sm text-gray-700"
+              >
+                Instagram handle
+              </label>
+              <input
+                id="instagram"
+                name="instagram"
+                maxLength={200}
+                placeholder="@myshop"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="website" className="block text-sm text-gray-700">
+                Website
+              </label>
+              <input
+                id="website"
+                name="website"
+                maxLength={300}
+                placeholder="myshop.ca"
+                className={inputClass}
+              />
+            </div>
+          </div>
+        </fieldset>
       </fieldset>
 
       {/* 2. Filters that describe the whole business */}

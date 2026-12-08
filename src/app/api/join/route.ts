@@ -21,7 +21,7 @@ export const maxDuration = 60;
 const optionalText = (max: number) => z.string().trim().max(max);
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
 
-// Accepts "myshop.ca" as well as "https://myshop.ca". Empty is fine.
+// Optional website. Accepts "myshop.ca" as well as "https://myshop.ca".
 const websiteField = optionalText(300).transform((value, ctx) => {
   if (value === "") return null;
   const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`;
@@ -35,6 +35,24 @@ const websiteField = optionalText(300).transform((value, ctx) => {
   }
 });
 
+// Optional Instagram handle (but see the "at least one" rule below).
+// Accepts "@myshop", "myshop" or a link like "instagram.com/myshop", and keeps
+// just the handle ("myshop"). Instagram handles are up to 30 letters, numbers,
+// full stops and underscores.
+const instagramField = optionalText(200).transform((value, ctx) => {
+  if (value === "") return null;
+  const handle = value
+    .replace(/^https?:\/\//i, "")
+    .replace(/^(www\.)?instagram\.com\//i, "")
+    .replace(/^@/, "")
+    .replace(/[/?#].*$/, ""); // drop anything after the handle in a link
+  if (!/^[A-Za-z0-9._]{1,30}$/.test(handle)) {
+    ctx.addIssue({ code: "custom", message: "instagram" });
+    return z.NEVER;
+  }
+  return handle;
+});
+
 const neighbourhoodNames: string[] = [
   ...NEIGHBOURHOODS.map((n) => n.name),
   OTHER_NEIGHBOURHOOD,
@@ -46,6 +64,7 @@ const SignUp = z.object({
   address: requiredText(300),
   neighbourhood: z.string().refine((n) => neighbourhoodNames.includes(n)),
   website: websiteField,
+  instagram: instagramField,
   ownerName: requiredText(120),
   contactEmail: z.email().max(200),
   contactPhone: optionalText(40),
@@ -89,15 +108,25 @@ export async function POST(request: Request) {
 
   const parsed = SignUp.safeParse(raw);
   if (!parsed.success) {
-    const badWebsite = parsed.error.issues.some((i) => i.message === "website");
+    const messages = parsed.error.issues.map((i) => i.message);
     return errorResponse(
-      badWebsite
-        ? "That website address doesn't look right. Try something like myshop.ca, or leave it blank."
-        : "Some answers are missing or too long. Please check the form and try again.",
+      messages.includes("instagram")
+        ? "That Instagram handle doesn't look right. Try something like @myshop."
+        : messages.includes("website")
+          ? "That website address doesn't look right. Try something like myshop.ca, or leave it blank."
+          : "Some answers are missing or too long. Please check the form and try again.",
       400,
     );
   }
   const signUp = parsed.data;
+  // Every business needs an Instagram, a website, or both, so GEMS can check
+  // it's real.
+  if (!signUp.instagram && !signUp.website) {
+    return errorResponse(
+      "Please add your Instagram, your website, or both.",
+      400,
+    );
+  }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -119,6 +148,7 @@ export async function POST(request: Request) {
       latitude: area?.latitude ?? null,
       longitude: area?.longitude ?? null,
       website: signUp.website,
+      instagram: signUp.instagram,
       owner_name: signUp.ownerName,
       contact_email: signUp.contactEmail,
       contact_phone: signUp.contactPhone || null,
