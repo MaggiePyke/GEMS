@@ -453,12 +453,7 @@ export default function JoinForm() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label
-                  htmlFor={`product-photo-${product.key}`}
-                  className={labelClass}
-                >
-                  Photo
-                </label>
+                <p className={labelClass}>Photo (recommended)</p>
                 {product.photo ? (
                   <div className="mt-2 flex items-center gap-4">
                     {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, not a hosted image */}
@@ -476,15 +471,30 @@ export default function JoinForm() {
                     </button>
                   </div>
                 ) : (
-                  <input
-                    id={`product-photo-${product.key}`}
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) =>
-                      setPhoto(product.key, e.target.files?.[0] ?? null)
-                    }
-                    className="mt-1 block w-full text-sm text-gray-700 file:mr-4 file:rounded-full file:border-0 file:bg-emerald-50 file:px-4 file:py-2 file:font-semibold file:text-emerald-800 hover:file:bg-emerald-100"
-                  />
+                  // The whole dashed box is a label, so clicking anywhere on it
+                  // opens the photo picker. The real file input is invisible
+                  // ("sr-only") but still works with the keyboard.
+                  <label className="mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/50 px-4 py-6 text-center transition hover:border-emerald-500 hover:bg-emerald-50 focus-within:ring-4 focus-within:ring-emerald-200">
+                    <span aria-hidden="true" className="text-3xl">
+                      📷
+                    </span>
+                    <span className="mt-2 font-semibold text-emerald-800">
+                      Add a photo of this product
+                    </span>
+                    <span className="mt-1 text-sm text-gray-500">
+                      JPG or PNG, up to 10 MB. Photos help shoppers recognise
+                      your product.
+                    </span>
+                    <input
+                      id={`product-photo-${product.key}`}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) =>
+                        setPhoto(product.key, e.target.files?.[0] ?? null)
+                      }
+                      className="sr-only"
+                    />
+                  </label>
                 )}
               </div>
             </div>
