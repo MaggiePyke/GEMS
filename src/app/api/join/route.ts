@@ -60,7 +60,6 @@ const SignUp = z.object({
         category: z.enum(CATEGORIES),
         description: optionalText(500),
         priceCad: z.number().min(0).max(100000),
-        hasPhoto: z.boolean(),
       }),
     )
     .min(1)
@@ -111,15 +110,15 @@ export async function POST(request: Request) {
     );
   }
 
-  // 2. Check the photos.
-  const photos: (File | null)[] = [];
+  // 2. Check the photos. Every product needs one: it shows the business really
+  //    sells it, and gives shoppers something to look at.
+  const photos: File[] = [];
   for (const [i, product] of signUp.products.entries()) {
     const photo = form.get(`photo-${i}`);
-    if (!product.hasPhoto) {
-      photos.push(null);
-      continue;
+    if (!(photo instanceof File) || photo.size === 0) {
+      return errorResponse(`Please add a photo for "${product.name}".`, 400);
     }
-    if (!(photo instanceof File) || !PHOTO_TYPES.includes(photo.type)) {
+    if (!PHOTO_TYPES.includes(photo.type)) {
       return errorResponse(
         `The photo for "${product.name}" didn't upload properly. Please choose it again.`,
         400,
@@ -178,17 +177,14 @@ export async function POST(request: Request) {
   try {
     const productRows = [];
     for (const [i, product] of signUp.products.entries()) {
-      let photoPath: string | null = null;
       const photo = photos[i];
-      if (photo) {
-        const extension = photo.type.split("/")[1].replace("jpeg", "jpg");
-        photoPath = `${business.id}/${crypto.randomUUID()}.${extension}`;
-        const { error } = await supabase.storage
-          .from(PHOTO_BUCKET)
-          .upload(photoPath, photo, { contentType: photo.type });
-        if (error) throw error;
-        uploadedPaths.push(photoPath);
-      }
+      const extension = photo.type.split("/")[1].replace("jpeg", "jpg");
+      const photoPath = `${business.id}/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage
+        .from(PHOTO_BUCKET)
+        .upload(photoPath, photo, { contentType: photo.type });
+      if (error) throw error;
+      uploadedPaths.push(photoPath);
       productRows.push({
         business_id: business.id,
         name: product.name,

@@ -57,6 +57,8 @@ export default function JoinForm() {
   const [ecoCertified, setEcoCertified] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ state: "editing" });
+  // After the first try, missing photos are shown in red.
+  const [triedToSend, setTriedToSend] = useState(false);
 
   // Remember every photo preview link so we can free them when leaving the page.
   const previewUrls = useRef(new Set<string>());
@@ -107,6 +109,24 @@ export default function JoinForm() {
     const fields = new FormData(event.currentTarget);
     const text = (name: string) => String(fields.get(name) ?? "").trim();
 
+    // Every product needs a photo. Point the owner to the first one missing.
+    setTriedToSend(true);
+    const missing = products.findIndex((p) => p.photo === null);
+    if (missing !== -1) {
+      setStatus({
+        state: "error",
+        message: `Please add a photo for product ${missing + 1}.`,
+      });
+      const box = document.getElementById(
+        `product-photo-${products[missing].key}`,
+      );
+      box
+        ?.closest("label")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      box?.focus({ preventScroll: true });
+      return;
+    }
+
     setStatus({ state: "sending" });
 
     const body = new FormData();
@@ -131,7 +151,6 @@ export default function JoinForm() {
           category: p.category,
           description: p.description.trim(),
           priceCad: Number(p.priceCad),
-          hasPhoto: p.photo !== null,
         })),
       }),
     );
@@ -346,8 +365,8 @@ export default function JoinForm() {
           Your products
         </legend>
         <p className="text-sm text-gray-600">
-          Add up to {MAX_PRODUCTS} products to start. A clear photo of each one
-          helps shoppers find you.
+          Add up to {MAX_PRODUCTS} products to start. Each product needs a clear
+          photo, so shoppers can see what you sell.
         </p>
 
         {products.map((product, index) => (
@@ -453,7 +472,7 @@ export default function JoinForm() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <p className={labelClass}>Photo (recommended)</p>
+                <p className={labelClass}>Photo *</p>
                 {product.photo ? (
                   <div className="mt-2 flex items-center gap-4">
                     {/* eslint-disable-next-line @next/next/no-img-element -- a local preview, not a hosted image */}
@@ -474,7 +493,13 @@ export default function JoinForm() {
                   // The whole dashed box is a label, so clicking anywhere on it
                   // opens the photo picker. The real file input is invisible
                   // ("sr-only") but still works with the keyboard.
-                  <label className="mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/50 px-4 py-6 text-center transition hover:border-emerald-500 hover:bg-emerald-50 focus-within:ring-4 focus-within:ring-emerald-200">
+                  <label
+                    className={`mt-2 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 ${
+                      triedToSend
+                        ? "border-red-400 bg-red-50/50"
+                        : "border-emerald-300 bg-emerald-50/50"
+                    } text-center transition hover:border-emerald-500 hover:bg-emerald-50 focus-within:ring-4 focus-within:ring-emerald-200`}
+                  >
                     <span aria-hidden="true" className="text-3xl">
                       📷
                     </span>
