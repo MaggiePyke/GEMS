@@ -1,4 +1,6 @@
 -- GEMS database setup. Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
+-- (This is the full, up-to-date setup for a brand-new database. The live database
+-- was set up with an earlier version, then updated with 002_more_filters.sql.)
 -- It creates the tables for businesses and their products, and a storage area for photos.
 
 -- Businesses that sign up (or that the GEMS admin adds).
@@ -17,12 +19,11 @@ create table public.businesses (
   contact_email text not null check (char_length(contact_email) <= 200),
   contact_phone text check (char_length(contact_phone) <= 40),
 
-  -- What the owner declares, and whether GEMS has checked it.
-  black_owned boolean not null default false,
-  black_owned_verified boolean not null default false,
-  eco_certified boolean not null default false,
-  eco_certification text check (char_length(eco_certification) <= 200),
-  eco_verified boolean not null default false,
+  -- Filters the owner declares (e.g. 'women-owned'), and which GEMS has checked.
+  -- The list of possible tags lives in src/data/tags.ts.
+  tags text[] not null default '{}',
+  verified_tags text[] not null default '{}',
+  certifications text check (char_length(certifications) <= 300),
 
   -- New sign-ups wait as 'pending' until the admin approves them.
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
@@ -40,6 +41,7 @@ create table public.products (
   description text check (char_length(description) <= 500),
   price_cad numeric(10, 2) not null check (price_cad >= 0),
   photo_path text,                      -- where the photo is kept in storage
+  tags text[] not null default '{}',    -- product filters (e.g. 'handmade')
   created_at timestamptz not null default now()
 );
 

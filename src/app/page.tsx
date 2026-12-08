@@ -22,8 +22,8 @@ export default function Home() {
       {/* Short description */}
       <p className="mt-6 max-w-xl text-lg leading-8 text-gray-600">
         Snap a photo of something you love. GEMS finds similar products from
-        Toronto shops that match what matters to you: Black-owned,
-        eco-certified, within your budget, and close to home.
+        Toronto shops that match what matters to you: who owns them, how
+        they&apos;re made, your budget, and how close they are to home.
       </p>
 
       {/* The photo upload area lives in its own file: src/components/PhotoUpload.tsx */}

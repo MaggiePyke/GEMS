@@ -13,6 +13,7 @@ import {
   NEIGHBOURHOODS,
   OTHER_NEIGHBOURHOOD,
 } from "@/data/listingOptions";
+import { BUSINESS_TAG_IDS, PRODUCT_TAG_IDS } from "@/data/tags";
 import { getSupabaseAdmin, PHOTO_BUCKET } from "@/lib/supabaseAdmin";
 
 export const maxDuration = 60;
@@ -48,9 +49,9 @@ const SignUp = z.object({
   ownerName: requiredText(120),
   contactEmail: z.email().max(200),
   contactPhone: optionalText(40),
-  blackOwned: z.boolean(),
-  ecoCertified: z.boolean(),
-  ecoCertification: optionalText(200),
+  // Only tags from our list are accepted (see src/data/tags.ts).
+  businessTags: z.array(z.enum(BUSINESS_TAG_IDS)).max(BUSINESS_TAG_IDS.length),
+  certifications: optionalText(300),
   agreed: z.literal(true),
   products: z
     .array(
@@ -59,6 +60,7 @@ const SignUp = z.object({
         category: z.enum(CATEGORIES),
         description: optionalText(500),
         priceCad: z.number().min(0).max(100000),
+        tags: z.array(z.enum(PRODUCT_TAG_IDS)).max(PRODUCT_TAG_IDS.length),
       }),
     )
     .min(1)
@@ -96,12 +98,6 @@ export async function POST(request: Request) {
     );
   }
   const signUp = parsed.data;
-  if (signUp.ecoCertified && signUp.ecoCertification === "") {
-    return errorResponse(
-      "Please tell us which eco certification your business has.",
-      400,
-    );
-  }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
@@ -126,9 +122,8 @@ export async function POST(request: Request) {
       owner_name: signUp.ownerName,
       contact_email: signUp.contactEmail,
       contact_phone: signUp.contactPhone || null,
-      black_owned: signUp.blackOwned,
-      eco_certified: signUp.ecoCertified,
-      eco_certification: signUp.ecoCertified ? signUp.ecoCertification : null,
+      tags: [...new Set(signUp.businessTags)], // "new Set" removes repeats
+      certifications: signUp.certifications || null,
     })
     .select("id")
     .single();
@@ -162,6 +157,7 @@ export async function POST(request: Request) {
         description: product.description || null,
         price_cad: Math.round(product.priceCad * 100) / 100,
         photo_path: photoPath,
+        tags: [...new Set(product.tags)],
       });
     }
 

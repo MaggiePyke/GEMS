@@ -5,11 +5,12 @@
 
 // A "type" describes the shape of our data, so TypeScript can warn us
 // if we forget a field or misspell one.
+import type { TagId } from "@/data/tags";
+
 export type Business = {
   name: string;
   neighbourhood: string;
-  blackOwned: boolean;
-  ecoCertified: boolean;
+  tags: TagId[]; // business filters, e.g. "women-owned" (see src/data/tags.ts)
   // Rough map position of the neighbourhood, so we can work out distance later.
   latitude: number;
   longitude: number;
@@ -21,6 +22,7 @@ export type Product = {
   category: string;
   priceCad: number; // price in Canadian dollars
   emoji: string; // a stand-in picture until we have real product photos
+  tags: TagId[]; // product filters, e.g. "handmade"
   business: Business;
 };
 
@@ -29,48 +31,48 @@ const businesses = {
   clayAndKiln: {
     name: "Clay & Kiln Studio",
     neighbourhood: "Kensington Market",
-    blackOwned: false,
-    ecoCertified: true,
+    tags: ["women-owned", "small-local", "eco-friendly"],
     latitude: 43.6547,
     longitude: -79.4005,
   },
   northStarThreads: {
     name: "North Star Threads",
     neighbourhood: "Little Jamaica",
-    blackOwned: true,
-    ecoCertified: true,
+    tags: ["black-owned", "small-local", "eco-friendly", "fair-trade"],
     latitude: 43.6935,
     longitude: -79.4425,
   },
   lakeshoreGoods: {
     name: "Lakeshore Goods Co.",
     neighbourhood: "Leslieville",
-    blackOwned: false,
-    ecoCertified: false,
+    tags: ["veteran-owned", "small-local"],
     latitude: 43.6626,
     longitude: -79.3346,
   },
   ebonyBotanicals: {
     name: "Ebony Botanicals",
     neighbourhood: "The Junction",
-    blackOwned: true,
-    ecoCertified: true,
+    tags: [
+      "black-owned",
+      "women-owned",
+      "small-local",
+      "eco-friendly",
+      "b-corp",
+    ],
     latitude: 43.6655,
     longitude: -79.4673,
   },
   queenWestPaper: {
     name: "Queen West Paper Co.",
     neighbourhood: "Queen West",
-    blackOwned: false,
-    ecoCertified: true,
+    tags: ["lgbtq-owned", "small-local", "eco-friendly"],
     latitude: 43.6465,
     longitude: -79.4097,
   },
   spiceRouteKitchen: {
     name: "Spice Route Kitchen",
     neighbourhood: "Scarborough",
-    blackOwned: true,
-    ecoCertified: false,
+    tags: ["black-owned", "small-local"],
     latitude: 43.7731,
     longitude: -79.2578,
   },
@@ -83,6 +85,7 @@ export const sampleProducts: Product[] = [
     category: "Home",
     priceCad: 34,
     emoji: "☕",
+    tags: ["handmade"],
     business: businesses.clayAndKiln,
   },
   {
@@ -91,6 +94,7 @@ export const sampleProducts: Product[] = [
     category: "Home",
     priceCad: 48,
     emoji: "🪴",
+    tags: ["handmade"],
     business: businesses.clayAndKiln,
   },
   {
@@ -99,6 +103,7 @@ export const sampleProducts: Product[] = [
     category: "Clothing",
     priceCad: 42,
     emoji: "👕",
+    tags: ["organic", "cruelty-free-vegan"],
     business: businesses.northStarThreads,
   },
   {
@@ -107,6 +112,7 @@ export const sampleProducts: Product[] = [
     category: "Accessories",
     priceCad: 28,
     emoji: "👜",
+    tags: ["cruelty-free-vegan"],
     business: businesses.northStarThreads,
   },
   {
@@ -115,6 +121,7 @@ export const sampleProducts: Product[] = [
     category: "Shoes",
     priceCad: 140,
     emoji: "👟",
+    tags: [],
     business: businesses.lakeshoreGoods,
   },
   {
@@ -123,6 +130,7 @@ export const sampleProducts: Product[] = [
     category: "Accessories",
     priceCad: 36,
     emoji: "🧢",
+    tags: ["handmade"],
     business: businesses.lakeshoreGoods,
   },
   {
@@ -131,6 +139,7 @@ export const sampleProducts: Product[] = [
     category: "Beauty",
     priceCad: 24,
     emoji: "🧴",
+    tags: ["clean-ingredients", "organic"],
     business: businesses.ebonyBotanicals,
   },
   {
@@ -139,6 +148,7 @@ export const sampleProducts: Product[] = [
     category: "Home",
     priceCad: 30,
     emoji: "🕯️",
+    tags: ["cruelty-free-vegan", "clean-ingredients", "handmade"],
     business: businesses.ebonyBotanicals,
   },
   {
@@ -147,6 +157,7 @@ export const sampleProducts: Product[] = [
     category: "Stationery",
     priceCad: 18,
     emoji: "📓",
+    tags: ["cruelty-free-vegan"],
     business: businesses.queenWestPaper,
   },
   {
@@ -155,6 +166,7 @@ export const sampleProducts: Product[] = [
     category: "Stationery",
     priceCad: 22,
     emoji: "💌",
+    tags: ["handmade"],
     business: businesses.queenWestPaper,
   },
   {
@@ -163,6 +175,7 @@ export const sampleProducts: Product[] = [
     category: "Food",
     priceCad: 14,
     emoji: "🌶️",
+    tags: ["cruelty-free-vegan", "allergen-friendly"],
     business: businesses.spiceRouteKitchen,
   },
   {
@@ -171,6 +184,7 @@ export const sampleProducts: Product[] = [
     category: "Food",
     priceCad: 12,
     emoji: "🧂",
+    tags: ["cruelty-free-vegan", "allergen-friendly", "organic"],
     business: businesses.spiceRouteKitchen,
   },
 ];

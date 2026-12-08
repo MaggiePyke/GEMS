@@ -2,18 +2,17 @@
 // to read, change and test on their own.
 
 import type { Product } from "@/data/sampleProducts";
+import type { TagId } from "@/data/tags";
 import { distanceKm, type Location } from "@/lib/distance";
 
 export type Filters = {
-  blackOwned: boolean; // true = only show Black-owned businesses
-  ecoCertified: boolean; // true = only show eco-certified businesses
+  tags: TagId[]; // only show products that have ALL of these (empty = any)
   maxPriceCad: number | null; // null = any price
   maxDistanceKm: number | null; // null = any distance
 };
 
 export const noFilters: Filters = {
-  blackOwned: false,
-  ecoCertified: false,
+  tags: [],
   maxPriceCad: null,
   maxDistanceKm: null,
 };
@@ -35,8 +34,9 @@ export function filterProducts(
       : null;
 
     // Each rule skips ("continue") products that don't pass it.
-    if (filters.blackOwned && !business.blackOwned) continue;
-    if (filters.ecoCertified && !business.ecoCertified) continue;
+    // A product has its own tags plus its business's tags.
+    const tags = productTags(product);
+    if (!filters.tags.every((tag) => tags.includes(tag))) continue;
     if (filters.maxPriceCad !== null && product.priceCad > filters.maxPriceCad)
       continue;
     // Distance only applies once we know where the shopper is.
@@ -52,4 +52,9 @@ export function filterProducts(
 
   // Products stay in the order they came in (best match first).
   return matches;
+}
+
+// All the filters that apply to a product: its own, plus its business's.
+export function productTags(product: Product): TagId[] {
+  return [...product.business.tags, ...product.tags];
 }

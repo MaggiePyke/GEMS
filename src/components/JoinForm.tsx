@@ -12,6 +12,7 @@ import {
   NEIGHBOURHOODS,
   OTHER_NEIGHBOURHOOD,
 } from "@/data/listingOptions";
+import { BUSINESS_TAGS, PRODUCT_TAGS, type Tag, type TagId } from "@/data/tags";
 import { shrinkPhoto } from "@/lib/shrinkPhoto";
 
 type ProductDraft = {
@@ -20,6 +21,7 @@ type ProductDraft = {
   category: string;
   priceCad: string;
   description: string;
+  tags: TagId[]; // product filters, e.g. "handmade"
   photo: { file: File; previewUrl: string } | null;
 };
 
@@ -39,6 +41,7 @@ function emptyProduct(key: number): ProductDraft {
     category: "",
     priceCad: "",
     description: "",
+    tags: [],
     photo: null,
   };
 }
@@ -53,7 +56,6 @@ export default function JoinForm() {
   const [products, setProducts] = useState<ProductDraft[]>(() => [
     emptyProduct(0),
   ]);
-  const [ecoCertified, setEcoCertified] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ state: "editing" });
   // After the first try, missing photos are shown in red.
@@ -169,15 +171,15 @@ export default function JoinForm() {
           ownerName: text("ownerName"),
           contactEmail: text("contactEmail"),
           contactPhone: text("contactPhone"),
-          blackOwned: fields.get("blackOwned") === "on",
-          ecoCertified: fields.get("ecoCertified") === "on",
-          ecoCertification: text("ecoCertification"),
+          businessTags: fields.getAll("businessTag").map(String),
+          certifications: text("certifications"),
           agreed: fields.get("agreed") === "on",
           products: products.map((p) => ({
             name: p.name.trim(),
             category: p.category,
             description: p.description.trim(),
             priceCad: Number(p.priceCad),
+            tags: p.tags,
           })),
         }),
       });
@@ -346,56 +348,62 @@ export default function JoinForm() {
         </div>
       </fieldset>
 
-      {/* 2. Tags */}
-      <fieldset className="space-y-4">
+      {/* 2. Filters that describe the whole business */}
+      <fieldset className="space-y-5">
         <legend className="text-xl font-bold text-gray-900">
-          Shopper filters
+          About your business
         </legend>
         <p className="text-sm text-gray-600">
-          Shoppers can filter by these. Tick the ones that apply. At first
-          they&apos;ll show as &quot;Self-identified&quot;. GEMS may contact you
-          to confirm them, and then they&apos;ll show as &quot;Verified by
-          GEMS&quot;.
+          Shoppers can filter by these. Tick any that apply to your business.
+          You&apos;ll also be asked about each product in your catalog.
         </p>
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            name="blackOwned"
-            className="mt-1 h-5 w-5 accent-emerald-600"
-          />
-          <span className="text-gray-800">
-            <span className="font-medium">Black-owned</span>: the business is
-            majority owned and run by Black people.
-          </span>
-        </label>
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            name="ecoCertified"
-            checked={ecoCertified}
-            onChange={(e) => setEcoCertified(e.target.checked)}
-            className="mt-1 h-5 w-5 accent-emerald-600"
-          />
-          <span className="text-gray-800">
-            <span className="font-medium">Eco-certified</span>: the business or
-            its products have an environmental certification.
-          </span>
-        </label>
-        {ecoCertified && (
-          <div className="ml-8">
-            <label htmlFor="ecoCertification" className={labelClass}>
-              Which certification? *
-            </label>
-            <input
-              id="ecoCertification"
-              name="ecoCertification"
-              required
-              maxLength={200}
-              placeholder="e.g. B Corp, Fairtrade, EcoCert, FSC"
-              className={inputClass}
-            />
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">Every business is vetted.</p>
+          <p className="mt-1">
+            Before your listing goes live, GEMS checks that the filters you tick
+            for your business and products are correct. We may contact you for
+            proof, such as a certificate. Listings with filters we can&apos;t
+            confirm won&apos;t be approved until they&apos;re fixed.
+          </p>
+        </div>
+
+        <div>
+          <p className="font-medium text-gray-900">Ownership</p>
+          <p className={hintClass}>
+            Tick if the business is majority owned and run by people in that
+            community.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {BUSINESS_TAGS.filter((t) => t.group === "Ownership").map((tag) => (
+              <TagCheckbox key={tag.id} tag={tag} name="businessTag" />
+            ))}
           </div>
-        )}
+        </div>
+
+        <div>
+          <p className="font-medium text-gray-900">How you do business</p>
+          <div className="mt-3 grid gap-3">
+            {BUSINESS_TAGS.filter((t) => t.group === "Business values").map(
+              (tag) => (
+                <TagCheckbox key={tag.id} tag={tag} name="businessTag" />
+              ),
+            )}
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="certifications" className={labelClass}>
+            Certifications you hold
+          </label>
+          <input
+            id="certifications"
+            name="certifications"
+            maxLength={300}
+            placeholder="e.g. B Corp, Fairtrade, Canada Organic, Leaping Bunny"
+            className={inputClass}
+          />
+          <p className={hintClass}>Optional. Helps GEMS verify your filters.</p>
+        </div>
       </fieldset>
 
       {/* 3. The catalog: the products the business sells */}
@@ -517,6 +525,27 @@ export default function JoinForm() {
                   className={inputClass}
                 />
               </div>
+              <fieldset className="sm:col-span-2">
+                <legend className={labelClass}>
+                  This product is… (tick any that apply)
+                </legend>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {PRODUCT_TAGS.map((tag) => (
+                    <TagCheckbox
+                      key={tag.id}
+                      tag={tag}
+                      checked={product.tags.includes(tag.id)}
+                      onChange={(checked) =>
+                        updateProduct(product.key, {
+                          tags: checked
+                            ? [...product.tags, tag.id]
+                            : product.tags.filter((t) => t !== tag.id),
+                        })
+                      }
+                    />
+                  ))}
+                </div>
+              </fieldset>
               <div className="sm:col-span-2">
                 <p className={labelClass}>Photo *</p>
                 {product.photo ? (
@@ -669,8 +698,9 @@ export default function JoinForm() {
           className="mt-1 h-5 w-5 accent-emerald-600"
         />
         <span className="text-gray-800">
-          I own or manage this business, the details are accurate, and GEMS may
-          contact me about this listing. *
+          I own or manage this business, the details and filters are accurate,
+          and I understand GEMS will vet them and may contact me about this
+          listing. *
         </span>
       </label>
 
@@ -689,5 +719,39 @@ export default function JoinForm() {
       </button>
       <p className="text-sm text-gray-500">* means required.</p>
     </form>
+  );
+}
+
+// One tick box for a filter, with its label and an optional explanation.
+// Business filters are read from the form when it's sent ("name");
+// product filters are kept in the product's state ("checked" + "onChange").
+function TagCheckbox({
+  tag,
+  name,
+  checked,
+  onChange,
+}: {
+  tag: Tag;
+  name?: string;
+  checked?: boolean;
+  onChange?: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input
+        type="checkbox"
+        name={name}
+        value={tag.id}
+        checked={checked}
+        onChange={onChange && ((e) => onChange(e.target.checked))}
+        className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-600"
+      />
+      <span className="text-gray-800">
+        <span className="font-medium">{tag.label}</span>
+        {"hint" in tag && (
+          <span className="block text-sm text-gray-500">{tag.hint}</span>
+        )}
+      </span>
+    </label>
   );
 }
