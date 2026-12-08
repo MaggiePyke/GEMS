@@ -29,14 +29,21 @@ export default function Home() {
       {/* The photo upload area lives in its own file: src/components/PhotoUpload.tsx */}
       <PhotoUpload />
 
-      {/* For shop owners: a link to the sign-up form at /join */}
+      {/* For shop owners: links to apply (/join) and to log in (/account) */}
       <p className="mt-16 text-gray-600">
         Own a shop in Toronto?{" "}
         <Link
           href="/join"
           className="font-semibold text-emerald-700 underline hover:text-emerald-900"
         >
-          List your business on GEMS
+          Apply to be on GEMS
+        </Link>
+        <span aria-hidden="true"> · </span>
+        <Link
+          href="/account"
+          className="text-emerald-700 underline hover:text-emerald-900"
+        >
+          Business login
         </Link>
       </p>
     </main>

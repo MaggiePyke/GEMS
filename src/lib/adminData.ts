@@ -1,10 +1,16 @@
 // SERVER-ONLY: reads businesses for the admin pages, with the secret key.
-// Only call these after requireAdmin() (src/lib/adminAuth.ts).
+// Only call these after requireAdmin() (src/lib/auth.ts).
 import "server-only";
 import type { TagId } from "@/data/tags";
-import { getSupabaseAdmin, PHOTO_BUCKET } from "@/lib/supabaseAdmin";
+import {
+  db,
+  PRODUCT_COLUMNS,
+  withPhotoUrls,
+  type BusinessStatus,
+  type CatalogProduct,
+} from "@/lib/catalog";
 
-export type BusinessStatus = "pending" | "approved" | "rejected";
+export type { BusinessStatus };
 
 export type BusinessSummary = {
   id: string;
@@ -21,7 +27,11 @@ export type BusinessSummary = {
 export type BusinessDetails = {
   id: string;
   name: string;
-  description: string | null;
+  slug: string;
+  description: string | null; // the summary from the application
+  origin: string | null;
+  purpose: string | null;
+  owner_user_id: string | null;
   address: string;
   neighbourhood: string;
   website: string | null;
@@ -36,23 +46,8 @@ export type BusinessDetails = {
   admin_notes: string | null;
   created_at: string;
   reviewed_at: string | null;
-  products: {
-    id: string;
-    name: string;
-    category: string;
-    description: string | null;
-    price_cad: number;
-    tags: TagId[];
-    photo_path: string | null;
-    photoUrl: string | null; // null if the photo never arrived in storage
-  }[];
+  products: CatalogProduct[];
 };
-
-function db() {
-  const supabase = getSupabaseAdmin();
-  if (!supabase) throw new Error("Supabase settings are missing");
-  return supabase;
-}
 
 // Every business, newest first, with how many products each has.
 export async function listBusinesses(): Promise<BusinessSummary[]> {
@@ -71,30 +66,17 @@ export async function getBusiness(id: string): Promise<BusinessDetails | null> {
   const supabase = db();
   const { data, error } = await supabase
     .from("businesses")
-    .select(
-      "*, products(id, name, category, description, price_cad, tags, photo_path, created_at)",
-    )
+    .select(`*, products(${PRODUCT_COLUMNS})`)
     .eq("id", id)
     .order("created_at", { referencedTable: "products", ascending: true })
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
 
-  // Which photos actually arrived? (An upload can fail after the sign-up is saved.)
-  const { data: files } = await supabase.storage
-    .from(PHOTO_BUCKET)
-    .list(id, { limit: 1000 });
-  const stored = new Set((files ?? []).map((f) => `${id}/${f.name}`));
-
-  const products = (
-    data.products as Omit<BusinessDetails["products"][number], "photoUrl">[]
-  ).map((product) => ({
-    ...product,
-    photoUrl:
-      product.photo_path && stored.has(product.photo_path)
-        ? supabase.storage.from(PHOTO_BUCKET).getPublicUrl(product.photo_path)
-            .data.publicUrl
-        : null,
-  }));
+  const products = await withPhotoUrls(
+    supabase,
+    id,
+    data.products as Omit<CatalogProduct, "photoUrl">[],
+  );
   return { ...(data as BusinessDetails), products };
 }

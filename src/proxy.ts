@@ -1,7 +1,7 @@
-// Runs before every /admin page loads. Its only job is to keep the admin's login
+// Runs before every /admin and /account page loads. Its only job is to keep logins
 // fresh: Supabase logins expire after an hour and are renewed with a new cookie,
 // and pages themselves aren't allowed to set cookies. It does NOT decide who may
-// see admin pages; each page and action checks that itself (src/lib/adminAuth.ts).
+// see those pages; each page and action checks that itself (src/lib/auth.ts).
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
@@ -40,5 +40,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/admin/:path*",
+  matcher: ["/admin/:path*", "/account/:path*"],
 };

@@ -1,15 +1,21 @@
 "use client";
-// The login form. useActionState sends the form to the logIn Server Action and
-// shows the error it sends back (e.g. a wrong password).
+// An email and password form, used by the admin login and the business owners'
+// login. useActionState sends the form to the Server Action it's given ("action")
+// and shows the error it sends back (e.g. a wrong password).
 import { useActionState } from "react";
-import { logIn, type LoginState } from "../actions";
+import { inputClass } from "./formStyles";
 
-const inputClass =
-  "mt-1 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 shadow-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-200";
+// "email" is sent back after a failed try, so the email box stays filled in
+// (React empties a form after each send).
+export type LoginState = { error: string | null; email?: string };
 
-export default function LoginForm() {
+export default function LoginForm({
+  action,
+}: {
+  action: (previous: LoginState, form: FormData) => Promise<LoginState>;
+}) {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(
-    logIn,
+    action,
     { error: null },
   );
 
@@ -28,6 +34,7 @@ export default function LoginForm() {
           type="email"
           required
           autoComplete="username"
+          defaultValue={state.email}
           className={inputClass}
         />
       </div>

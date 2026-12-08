@@ -1,22 +1,19 @@
-// SERVER CODE: receives a business sign-up from the /join form and saves it.
-// Photos don't come through here (Vercel only accepts small requests). Instead,
-// we reply with a one-time upload link per product, and the visitor's browser
-// sends each photo straight to Supabase storage with it.
-// Every new business is saved as "pending", so nothing appears on the site until
-// the GEMS admin approves it. We never trust what the browser sends: every field
-// is checked again here, and visitors can't set things like "approved" or "verified".
+// SERVER CODE: receives a business's APPLICATION from the /join form.
+// It does two things:
+//   1. Creates the owner's GEMS login (their email and the password they chose).
+//   2. Saves the application as "pending". Nothing appears on the site, and the
+//      owner can't add products, until the GEMS admin approves it.
+// We never trust what the browser sends: every field is checked again here, and
+// applicants can't set things like "approved" or "verified".
 
 import * as z from "zod/v4";
 import {
-  CATEGORIES,
-  MAX_PRODUCTS,
+  MIN_PASSWORD_LENGTH,
   NEIGHBOURHOODS,
   OTHER_NEIGHBOURHOOD,
 } from "@/data/listingOptions";
-import { BUSINESS_TAG_IDS, PRODUCT_TAG_IDS } from "@/data/tags";
-import { getSupabaseAdmin, PHOTO_BUCKET } from "@/lib/supabaseAdmin";
-
-export const maxDuration = 60;
+import { BUSINESS_TAG_IDS } from "@/data/tags";
+import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 const optionalText = (max: number) => z.string().trim().max(max);
 const requiredText = (max: number) => z.string().trim().min(1).max(max);
@@ -58,36 +55,44 @@ const neighbourhoodNames: string[] = [
   OTHER_NEIGHBOURHOOD,
 ];
 
-const SignUp = z.object({
+const Application = z.object({
+  // The owner's login
+  email: z.email().max(200),
+  password: z.string().min(MIN_PASSWORD_LENGTH).max(72),
+  // The business
   businessName: requiredText(120),
-  description: optionalText(1000),
   address: requiredText(300),
   neighbourhood: z.string().refine((n) => neighbourhoodNames.includes(n)),
   website: websiteField,
   instagram: instagramField,
-  ownerName: requiredText(120),
-  contactEmail: z.email().max(200),
-  contactPhone: optionalText(40),
+  // Their story: helps GEMS verify the filters, and is shown on their page
+  summary: requiredText(1000),
+  origin: requiredText(1000),
+  purpose: requiredText(1000),
   // Only tags from our list are accepted (see src/data/tags.ts).
   businessTags: z.array(z.enum(BUSINESS_TAG_IDS)).max(BUSINESS_TAG_IDS.length),
   certifications: optionalText(300),
+  // Private contact details
+  ownerName: requiredText(120),
+  contactPhone: optionalText(40),
   agreed: z.literal(true),
-  products: z
-    .array(
-      z.object({
-        name: requiredText(120),
-        category: z.enum(CATEGORIES),
-        description: optionalText(500),
-        priceCad: z.number().min(0).max(100000),
-        tags: z.array(z.enum(PRODUCT_TAG_IDS)).max(PRODUCT_TAG_IDS.length),
-      }),
-    )
-    .min(1)
-    .max(MAX_PRODUCTS),
 });
 
 function errorResponse(message: string, status: number) {
   return Response.json({ error: message }, { status });
+}
+
+// Turns "Clay & Kiln Studio!" into "clay-kiln-studio", for the page address.
+function slugify(name: string) {
+  const slug = name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "") // drop accents: "café" -> "cafe"
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50)
+    .replace(/-+$/, "");
+  return slug || "shop";
 }
 
 export async function POST(request: Request) {
@@ -103,25 +108,32 @@ export async function POST(request: Request) {
   // Pretend it worked, so robots don't learn to avoid it.
   const trap = (raw as { company_fax?: unknown } | null)?.company_fax;
   if (typeof trap === "string" && trap !== "") {
-    return Response.json({ ok: true, uploads: [] });
+    return Response.json({ ok: true });
   }
 
-  const parsed = SignUp.safeParse(raw);
+  const parsed = Application.safeParse(raw);
   if (!parsed.success) {
+    const problems = parsed.error.issues.map((i) =>
+      String(i.path[0] ?? i.message),
+    );
     const messages = parsed.error.issues.map((i) => i.message);
     return errorResponse(
-      messages.includes("instagram")
-        ? "That Instagram handle doesn't look right. Try something like @myshop."
-        : messages.includes("website")
-          ? "That website address doesn't look right. Try something like myshop.ca, or leave it blank."
-          : "Some answers are missing or too long. Please check the form and try again.",
+      problems.includes("password")
+        ? `Please choose a password with at least ${MIN_PASSWORD_LENGTH} characters.`
+        : problems.includes("email")
+          ? "That email address doesn't look right."
+          : messages.includes("instagram")
+            ? "That Instagram handle doesn't look right. Try something like @myshop."
+            : messages.includes("website")
+              ? "That website address doesn't look right. Try something like myshop.ca, or leave it blank."
+              : "Some answers are missing or too long. Please check the form and try again.",
       400,
     );
   }
-  const signUp = parsed.data;
+  const application = parsed.data;
   // Every business needs an Instagram, a website, or both, so GEMS can check
   // it's real.
-  if (!signUp.instagram && !signUp.website) {
+  if (!application.instagram && !application.website) {
     return errorResponse(
       "Please add your Instagram, your website, or both.",
       400,
@@ -131,78 +143,87 @@ export async function POST(request: Request) {
   const supabase = getSupabaseAdmin();
   if (!supabase) {
     return errorResponse(
-      "Sign-ups aren't open yet. Please try again later.",
+      "Applications aren't open yet. Please try again later.",
       503,
     );
   }
 
-  // 2. Save the business. Its status starts as "pending" (set by the database).
-  const area = NEIGHBOURHOODS.find((n) => n.name === signUp.neighbourhood);
-  const { data: business, error: businessError } = await supabase
-    .from("businesses")
-    .insert({
-      name: signUp.businessName,
-      description: signUp.description || null,
-      address: signUp.address,
-      neighbourhood: signUp.neighbourhood,
+  // 2. Create the owner's login. Public sign-ups are switched off in Supabase,
+  //    so only this server (with the secret key) can create logins.
+  //    "email_confirm" skips the confirmation email (GEMS doesn't send email yet).
+  const { data: created, error: userError } =
+    await supabase.auth.admin.createUser({
+      email: application.email,
+      password: application.password,
+      email_confirm: true,
+    });
+  if (userError || !created.user) {
+    const alreadyExists =
+      userError?.code === "email_exists" ||
+      userError?.code === "user_already_exists" ||
+      /already (been )?registered|already exists/i.test(
+        userError?.message ?? "",
+      );
+    if (alreadyExists) {
+      return errorResponse(
+        "There's already a GEMS account with that email. Log in at /account to see your application, or use a different email.",
+        409,
+      );
+    }
+    if (userError?.code === "weak_password") {
+      return errorResponse(
+        "That password is too easy to guess. Please choose a stronger one.",
+        400,
+      );
+    }
+    console.error("Creating login failed:", userError);
+    return errorResponse(
+      "We couldn't create your account. Please try again later.",
+      502,
+    );
+  }
+  const userId = created.user.id;
+
+  // 3. Save the application. Its status starts as "pending" (set by the
+  //    database). The page address gets a few random letters if the name is
+  //    already taken.
+  const area = NEIGHBOURHOODS.find((n) => n.name === application.neighbourhood);
+  const baseSlug = slugify(application.businessName);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const slug =
+      attempt === 0
+        ? baseSlug
+        : `${baseSlug}-${crypto.randomUUID().slice(0, 4)}`;
+    const { error } = await supabase.from("businesses").insert({
+      owner_user_id: userId,
+      slug,
+      name: application.businessName,
+      description: application.summary,
+      origin: application.origin,
+      purpose: application.purpose,
+      address: application.address,
+      neighbourhood: application.neighbourhood,
       latitude: area?.latitude ?? null,
       longitude: area?.longitude ?? null,
-      website: signUp.website,
-      instagram: signUp.instagram,
-      owner_name: signUp.ownerName,
-      contact_email: signUp.contactEmail,
-      contact_phone: signUp.contactPhone || null,
-      tags: [...new Set(signUp.businessTags)], // "new Set" removes repeats
-      certifications: signUp.certifications || null,
-    })
-    .select("id")
-    .single();
-
-  if (businessError || !business) {
-    console.error("Saving business failed:", businessError);
-    return errorResponse(
-      "We couldn't save your sign-up. Please try again later.",
-      502,
-    );
+      website: application.website,
+      instagram: application.instagram,
+      owner_name: application.ownerName,
+      contact_email: created.user.email ?? application.email,
+      contact_phone: application.contactPhone || null,
+      tags: [...new Set(application.businessTags)], // "new Set" removes repeats
+      certifications: application.certifications || null,
+    });
+    if (!error) return Response.json({ ok: true });
+    // 23505 = "already taken". Try another page address.
+    if (error.code === "23505" && error.message.includes("slug")) continue;
+    console.error("Saving application failed:", error);
+    break;
   }
 
-  // 3. For each product, pick where its photo will be stored and make a
-  //    one-time upload link for exactly that spot (valid for 2 hours, and the
-  //    storage area only accepts JPG/PNG/WebP photos up to 5 MB). Then save the
-  //    products. If anything fails, undo it all, so we never keep half a sign-up.
-  try {
-    const uploads: { signedUrl: string }[] = [];
-    const productRows = [];
-    for (const product of signUp.products) {
-      const photoPath = `${business.id}/${crypto.randomUUID()}.jpg`;
-      const { data, error } = await supabase.storage
-        .from(PHOTO_BUCKET)
-        .createSignedUploadUrl(photoPath);
-      if (error || !data) throw error ?? new Error("No upload link");
-      uploads.push({ signedUrl: data.signedUrl });
-      productRows.push({
-        business_id: business.id,
-        name: product.name,
-        category: product.category,
-        description: product.description || null,
-        price_cad: Math.round(product.priceCad * 100) / 100,
-        photo_path: photoPath,
-        tags: [...new Set(product.tags)],
-      });
-    }
-
-    const { error } = await supabase.from("products").insert(productRows);
-    if (error) throw error;
-
-    // In the same order as the products the browser sent.
-    return Response.json({ ok: true, uploads });
-  } catch (error) {
-    console.error("Saving products failed:", error);
-    // Deleting the business also deletes any of its products (see schema.sql).
-    await supabase.from("businesses").delete().eq("id", business.id);
-    return errorResponse(
-      "We couldn't save your catalog. Please try again later.",
-      502,
-    );
-  }
+  // Saving failed: remove the login too, so they can simply try again.
+  await supabase.auth.admin.deleteUser(userId);
+  return errorResponse(
+    "We couldn't save your application. Please try again later.",
+    502,
+  );
 }

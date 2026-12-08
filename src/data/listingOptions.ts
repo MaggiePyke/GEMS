@@ -1,4 +1,4 @@
-// Choices offered on the business sign-up form (/join).
+// Choices offered on the business forms (/join and /account).
 // Used by both the form (to show the dropdowns) and the server (to check answers).
 
 // Toronto neighbourhoods with a rough centre point. We use the neighbourhood,
@@ -72,6 +72,9 @@ export const CATEGORIES = [
   "Other",
 ] as const;
 
-// A generous safety limit on products in one sign-up, to stop abuse.
+// A generous safety limit on gems (products) in one catalog, to stop abuse.
 // Owners won't normally get anywhere near it.
 export const MAX_PRODUCTS = 100;
+
+// The shortest password an owner can choose when they apply.
+export const MIN_PASSWORD_LENGTH = 8;

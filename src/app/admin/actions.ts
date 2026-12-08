@@ -13,10 +13,9 @@ import {
   isAdminEmail,
   requireAdmin,
   supabaseAuthSettings,
-} from "@/lib/adminAuth";
+} from "@/lib/auth";
 import { getSupabaseAdmin, PHOTO_BUCKET } from "@/lib/supabaseAdmin";
-
-export type LoginState = { error: string | null };
+import type { LoginState } from "@/components/LoginForm";
 
 export async function logIn(
   _previous: LoginState,
@@ -28,7 +27,7 @@ export async function logIn(
   const email = String(form.get("email") ?? "").trim();
   const password = String(form.get("password") ?? "");
   if (!email || !password) {
-    return { error: "Please enter your email and password." };
+    return { error: "Please enter your email and password.", email };
   }
 
   const supabase = await createAuthClient();
@@ -39,11 +38,14 @@ export async function logIn(
   // Same message for a wrong email or a wrong password, so nobody can use this
   // page to find out which emails have accounts.
   if (error || !data.user) {
-    return { error: "That email and password don't match." };
+    return { error: "That email and password don't match.", email };
   }
   if (!isAdminEmail(data.user.email)) {
     await supabase.auth.signOut();
-    return { error: "This account isn't allowed to use the admin area." };
+    return {
+      error: "This account isn't allowed to use the admin area.",
+      email,
+    };
   }
   redirect("/admin");
 }
@@ -95,7 +97,8 @@ export async function reviewBusiness(form: FormData) {
   redirect(`/admin?updated=${decision}`);
 }
 
-// Permanently delete a business, its products and its photos.
+// Permanently delete a business, its products, its photos and its owner's login
+// (so the same email can apply again later).
 export async function deleteBusiness(form: FormData) {
   await requireAdmin();
   const businessId = z.uuid().safeParse(form.get("businessId"));
@@ -114,13 +117,25 @@ export async function deleteBusiness(form: FormData) {
       .remove(files.map((f) => `${businessId.data}/${f.name}`));
   }
   // Deleting the business also deletes its products (see schema.sql).
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("businesses")
     .delete()
-    .eq("id", businessId.data);
+    .eq("id", businessId.data)
+    .select("owner_user_id");
   if (error) {
     console.error("Deleting business failed:", error);
     throw new Error("Deleting the business failed");
+  }
+
+  // Remove the owner's login too, but never an admin's.
+  const ownerId = deleted?.[0]?.owner_user_id as string | null | undefined;
+  if (ownerId) {
+    const { data: owner } = await supabase.auth.admin.getUserById(ownerId);
+    if (owner.user && !isAdminEmail(owner.user.email)) {
+      const { error: userError } =
+        await supabase.auth.admin.deleteUser(ownerId);
+      if (userError) console.error("Deleting owner login failed:", userError);
+    }
   }
 
   revalidatePath("/admin", "layout");

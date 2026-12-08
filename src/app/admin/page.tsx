@@ -1,7 +1,7 @@
 // /admin: every business that has signed up, grouped by status.
 import { Suspense } from "react";
 import Link from "next/link";
-import { requireAdmin } from "@/lib/adminAuth";
+import { requireAdmin } from "@/lib/auth";
 import { listBusinesses, type BusinessSummary } from "@/lib/adminData";
 import { formatDate } from "@/lib/formatDate";
 import { logOut } from "./actions";

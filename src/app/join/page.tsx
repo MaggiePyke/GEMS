@@ -1,12 +1,12 @@
-// The page at /join, where Toronto business owners sign up for GEMS.
+// The page at /join, where Toronto businesses apply to be on GEMS.
 import type { Metadata } from "next";
 import Link from "next/link";
 import JoinForm from "@/components/JoinForm";
 
 export const metadata: Metadata = {
-  title: "List your business · GEMS",
+  title: "Apply to GEMS",
   description:
-    "Own a shop in Toronto? Add your business and products to GEMS so local shoppers can find you.",
+    "Own a shop in Toronto? Apply to be on GEMS so local shoppers can find you.",
 };
 
 export default function JoinPage() {
@@ -20,12 +20,23 @@ export default function JoinPage() {
           GEMS
         </Link>
         <h1 className="mt-6 text-4xl font-bold tracking-tight text-gray-900">
-          List your Toronto business
+          Apply to be on GEMS
         </h1>
         <p className="mt-4 text-lg text-gray-600">
           GEMS helps shoppers find local alternatives to things they love. Tell
-          us about your shop and build your catalog. We review every business
-          before it appears on the site. It&apos;s free.
+          us about your Toronto business and its story. We review every
+          application, and once you&apos;re approved, your business gets its own
+          page on GEMS and you can add your gems (your products). It&apos;s
+          free.
+        </p>
+        <p className="mt-4 text-gray-600">
+          Already applied?{" "}
+          <Link
+            href="/account/login"
+            className="font-semibold text-emerald-700 underline hover:text-emerald-900"
+          >
+            Log in
+          </Link>
         </p>
         <JoinForm />
       </div>

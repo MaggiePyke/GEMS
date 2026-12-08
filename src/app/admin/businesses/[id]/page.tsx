@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { tagLabel } from "@/data/tags";
-import { requireAdmin } from "@/lib/adminAuth";
+import { requireAdmin } from "@/lib/auth";
 import { getBusiness, type BusinessDetails } from "@/lib/adminData";
 import { formatDate } from "@/lib/formatDate";
 import { deleteBusiness, reviewBusiness } from "../../actions";
@@ -65,7 +65,7 @@ async function BusinessReview({ params }: Props) {
         </span>
       </div>
       <p className="mt-1 text-sm text-gray-600">
-        Signed up {formatDate(business.created_at)}
+        Applied {formatDate(business.created_at)}
         {business.reviewed_at &&
           ` · last reviewed ${formatDate(business.reviewed_at)}`}
       </p>
@@ -74,7 +74,8 @@ async function BusinessReview({ params }: Props) {
       <section className={cardClass}>
         <h2 className={headingClass}>Check they&apos;re real</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Make sure the account is active and shows these products.
+          Make sure the account is active and shows real products they make or
+          sell.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           {business.instagram && (
@@ -110,13 +111,45 @@ async function BusinessReview({ params }: Props) {
         )}
       </section>
 
-      {/* 2. Details */}
+      {/* 2. Their story, from the application. Shown on their page once approved. */}
+      <section className={cardClass}>
+        <h2 className={headingClass}>Their story</h2>
+        <p className="mt-1 text-sm text-gray-600">
+          Use this to check the filters they ticked (for example, who owns the
+          business). It appears on their public page once approved.
+        </p>
+        <dl className="mt-3 space-y-4 text-sm">
+          {[
+            ["About them and their business", business.description],
+            ["How it started", business.origin],
+            ["Their purpose", business.purpose],
+          ].map(([label, text]) => (
+            <div key={label}>
+              <dt className="font-medium text-gray-600">{label}</dt>
+              <dd className="mt-1 whitespace-pre-line text-gray-900">
+                {text || "—"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {/* 3. Details */}
       <section className={cardClass}>
         <h2 className={headingClass}>Details</h2>
         <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_1fr]">
-          <dt className="font-medium text-gray-600">Description</dt>
-          <dd className="whitespace-pre-line text-gray-900">
-            {business.description || "—"}
+          <dt className="font-medium text-gray-600">Page</dt>
+          <dd className="text-gray-900">
+            {business.status === "approved" ? (
+              <Link
+                href={`/shops/${business.slug}`}
+                className="text-emerald-700 underline"
+              >
+                /shops/{business.slug}
+              </Link>
+            ) : (
+              <>/shops/{business.slug} (goes live when you approve)</>
+            )}
           </dd>
           <dt className="font-medium text-gray-600">Address</dt>
           <dd className="text-gray-900">{business.address}</dd>
@@ -127,13 +160,15 @@ async function BusinessReview({ params }: Props) {
         </dl>
       </section>
 
-      {/* 3. Contact details: private, only for GEMS */}
+      {/* 4. Contact details: private, only for GEMS */}
       <section className={cardClass}>
         <h2 className={headingClass}>Contact (private)</h2>
         <dl className="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_1fr]">
           <dt className="font-medium text-gray-600">Owner</dt>
           <dd className="text-gray-900">{business.owner_name}</dd>
-          <dt className="font-medium text-gray-600">Email</dt>
+          <dt className="font-medium text-gray-600">
+            {business.owner_user_id ? "Email (their login)" : "Email"}
+          </dt>
           <dd>
             <a
               href={`mailto:${business.contact_email}`}
@@ -145,11 +180,23 @@ async function BusinessReview({ params }: Props) {
           <dt className="font-medium text-gray-600">Phone</dt>
           <dd className="text-gray-900">{business.contact_phone || "—"}</dd>
         </dl>
+        {!business.owner_user_id && (
+          <p className="mt-3 text-sm text-amber-800">
+            No owner login: this business signed up before applications, so its
+            owner can&apos;t log in to add gems.
+          </p>
+        )}
       </section>
 
-      {/* 4. The catalog */}
+      {/* 5. The catalog */}
       <section className={cardClass}>
         <h2 className={headingClass}>Catalog ({business.products.length})</h2>
+        {business.products.length === 0 && (
+          <p className="mt-2 text-sm text-gray-600">
+            No gems yet. Once you approve them, the owner adds gems from their
+            account.
+          </p>
+        )}
         {missingPhotos > 0 && (
           <p className="mt-2 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
             {missingPhotos === 1 ? "1 photo is" : `${missingPhotos} photos are`}{" "}
@@ -190,16 +237,16 @@ async function BusinessReview({ params }: Props) {
         </ul>
       </section>
 
-      {/* 5. The decision */}
+      {/* 6. The decision */}
       <ReviewForm business={business} />
 
-      {/* 6. Delete */}
+      {/* 7. Delete */}
       <section className="mt-10 rounded-2xl border border-red-200 bg-white p-6">
         <h2 className="text-lg font-bold text-red-800">Delete</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Permanently removes this business, its products and photos. Use this
-          for test sign-ups and spam. To turn down a real business, use Reject
-          instead.
+          Permanently removes this business, its gems, photos and owner login.
+          Use this for test sign-ups and spam. To turn down a real business, use
+          Reject instead.
         </p>
         <form action={deleteBusiness} className="mt-4">
           <input type="hidden" name="businessId" value={business.id} />
@@ -260,8 +307,9 @@ function ReviewForm({ business }: { business: BusinessDetails }) {
           </div>
         )}
         <p className="mt-3 text-sm text-gray-500">
-          Product filters (vegan, handmade, …) are shown on each product above.
-          Approving the business means you&apos;re happy with those too.
+          Only the filters you tick are shown on their page, marked
+          &ldquo;Verified by GEMS&rdquo;. Product filters (vegan, handmade, …)
+          are shown on each gem above.
         </p>
       </fieldset>
 
@@ -279,6 +327,11 @@ function ReviewForm({ business }: { business: BusinessDetails }) {
           className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-200"
         />
       </div>
+
+      <p className="mt-5 text-sm text-gray-600">
+        Approving makes their page live and lets them add gems. Rejecting (or
+        moving back to pending) takes their page down again.
+      </p>
 
       {/* Each button sends the form with a different "decision". */}
       <div className="mt-6 flex flex-wrap gap-3">

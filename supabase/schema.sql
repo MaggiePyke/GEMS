@@ -1,13 +1,17 @@
 -- GEMS database setup. Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
 -- (This is the full, up-to-date setup for a brand-new database. The live database
--- was set up with an earlier version, then updated with 002_more_filters.sql and 003_instagram.sql.)
+-- was set up with an earlier version, then updated with 002_more_filters.sql, 003_instagram.sql and 004_applications.sql.)
 -- It creates the tables for businesses and their products, and a storage area for photos.
 
 -- Businesses that sign up (or that the GEMS admin adds).
 create table public.businesses (
   id uuid primary key default gen_random_uuid(),
+  owner_user_id uuid unique references auth.users (id) on delete set null, -- the owner's login
+  slug text not null unique,            -- the page address: /shops/<slug>
   name text not null check (char_length(name) between 1 and 120),
-  description text check (char_length(description) <= 1000),
+  description text check (char_length(description) <= 1000), -- the short summary
+  origin text check (char_length(origin) <= 1000),           -- how it started
+  purpose text check (char_length(purpose) <= 1000),         -- why it exists
   address text not null check (char_length(address) <= 300),
   neighbourhood text not null,          -- used to estimate distance
   latitude double precision,

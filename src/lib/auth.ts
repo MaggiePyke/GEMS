@@ -1,10 +1,11 @@
-// SERVER-ONLY: who is logged in to the admin area, and are they allowed in?
+// SERVER-ONLY: who is logged in? Used by the admin area (/admin) and by business
+// owners' accounts (/account).
 //
 // Logging in uses Supabase Auth with the PUBLIC key: it can only check an email
 // and password, and it remembers the login in a cookie. It can't read any
 // business data (the database rules block the public key). Business data is only
 // read with the secret key (src/lib/supabaseAdmin.ts), and only after
-// requireAdmin() has confirmed the person is on the ADMIN_EMAILS list.
+// requireAdmin() or requireOwner() has confirmed who the person is.
 import "server-only";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
@@ -53,23 +54,40 @@ export function isAdminEmail(email: string | undefined | null) {
   return allowed.includes(email.toLowerCase());
 }
 
-// Returns the admin's email, or null if nobody (allowed) is logged in.
-// getUser() asks Supabase to confirm the login, so a faked cookie won't work.
-export async function getAdminEmail(): Promise<string | null> {
+// The logged-in person, or null. getUser() asks Supabase to confirm the login,
+// so a faked cookie won't work.
+export async function getCurrentUser(): Promise<{
+  id: string;
+  email: string;
+} | null> {
   // Tell Next.js this must run fresh for every visit. Without it, a build that
   // lacks the Supabase settings would save a permanent "go to login" page.
   await connection();
   if (!supabaseAuthSettings()) return null;
   const supabase = await createAuthClient();
   const { data } = await supabase.auth.getUser();
-  const email = data.user?.email ?? null;
-  return isAdminEmail(email) ? email : null;
+  if (!data.user?.email) return null;
+  return { id: data.user.id, email: data.user.email };
+}
+
+// Returns the admin's email, or null if nobody (allowed) is logged in.
+export async function getAdminEmail(): Promise<string | null> {
+  const user = await getCurrentUser();
+  return user && isAdminEmail(user.email) ? user.email : null;
 }
 
 // For admin pages and actions: carry on only if an admin is logged in,
-// otherwise send them to the login page.
+// otherwise send them to the admin login page.
 export async function requireAdmin(): Promise<string> {
   const email = await getAdminEmail();
   if (!email) redirect("/admin/login");
   return email;
+}
+
+// For business owners' pages and actions: carry on only if someone is logged
+// in, otherwise send them to the owners' login page.
+export async function requireOwner(): Promise<{ id: string; email: string }> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/account/login");
+  return user;
 }
