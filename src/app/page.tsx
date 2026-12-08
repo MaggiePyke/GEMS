@@ -3,6 +3,7 @@
 // The classNames (e.g. "text-4xl", "bg-emerald-600") are Tailwind CSS
 // utility classes — each one applies a small piece of styling.
 
+import Link from "next/link";
 import PhotoUpload from "@/components/PhotoUpload";
 
 export default function Home() {
@@ -27,6 +28,17 @@ export default function Home() {
 
       {/* The photo upload area lives in its own file: src/components/PhotoUpload.tsx */}
       <PhotoUpload />
+
+      {/* For shop owners: a link to the sign-up form at /join */}
+      <p className="mt-16 text-gray-600">
+        Own a shop in Toronto?{" "}
+        <Link
+          href="/join"
+          className="font-semibold text-emerald-700 underline hover:text-emerald-900"
+        >
+          List your business on GEMS
+        </Link>
+      </p>
     </main>
   );
 }

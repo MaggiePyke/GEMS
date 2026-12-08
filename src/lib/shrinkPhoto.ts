@@ -5,14 +5,14 @@
 
 const MAX_SIDE_PX = 1568;
 
-export async function shrinkPhoto(file: File): Promise<Blob> {
+export async function shrinkPhoto(
+  file: File,
+  maxSidePx = MAX_SIDE_PX,
+): Promise<Blob> {
   // createImageBitmap decodes the photo. It also turns phone photos the right
   // way up. It fails for formats this browser can't read (e.g. HEIC in Chrome).
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(
-    1,
-    MAX_SIDE_PX / Math.max(bitmap.width, bitmap.height),
-  );
+  const scale = Math.min(1, maxSidePx / Math.max(bitmap.width, bitmap.height));
   const width = Math.round(bitmap.width * scale);
   const height = Math.round(bitmap.height * scale);
 
