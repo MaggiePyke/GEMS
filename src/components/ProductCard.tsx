@@ -9,7 +9,12 @@ const formatPrice = new Intl.NumberFormat("en-CA", {
   currency: "CAD",
 }).format;
 
-export default function ProductCard({ product }: { product: Product }) {
+type ProductCardProps = {
+  product: Product;
+  distanceKm?: number | null; // only known once the shopper shares their location
+};
+
+export default function ProductCard({ product, distanceKm }: ProductCardProps) {
   const { business } = product;
 
   return (
@@ -26,6 +31,11 @@ export default function ProductCard({ product }: { product: Product }) {
       <p className="mt-1 text-sm text-gray-600">
         {business.name} · {business.neighbourhood}
       </p>
+      {distanceKm != null && (
+        <p className="mt-1 text-sm text-gray-500">
+          {distanceKm.toFixed(1)} km away
+        </p>
+      )}
       <p className="mt-2 text-lg font-semibold text-gray-900">
         {formatPrice(product.priceCad)}
       </p>
