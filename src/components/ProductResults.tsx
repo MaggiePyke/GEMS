@@ -1,7 +1,7 @@
 "use client";
-// The results: filter controls on top, then a grid of matching product cards.
-// On phones the grid is one column; it grows to two and then three columns on
-// wider screens (that's what "sm:" and "lg:" do).
+// The results: what we think the photo shows, the filter controls, then a grid
+// of similar products (best match first). On phones the grid is one column;
+// it grows to two and then three columns on wider screens ("sm:" and "lg:").
 
 import { useState } from "react";
 import type { Product } from "@/data/sampleProducts";
@@ -9,8 +9,17 @@ import type { Location } from "@/lib/distance";
 import { filterProducts, noFilters, type Filters } from "@/lib/filterProducts";
 import FilterBar, { type LocationStatus } from "@/components/FilterBar";
 import ProductCard from "@/components/ProductCard";
+import type { MatchResult } from "@/components/PhotoUpload";
 
-export default function ProductResults({ products }: { products: Product[] }) {
+type ProductResultsProps = {
+  products: Product[]; // the whole catalogue
+  match: MatchResult; // what Claude said about the photo
+};
+
+export default function ProductResults({
+  products,
+  match,
+}: ProductResultsProps) {
   // What the shopper has chosen, and where they are (if they've shared it).
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [location, setLocation] = useState<Location | null>(null);
@@ -48,8 +57,15 @@ export default function ProductResults({ products }: { products: Product[] }) {
     );
   }
 
+  // Turn Claude's list of product ids into products, keeping its best-first order,
+  // and remember why each one was picked.
+  const reasons = new Map(match.matches.map((m) => [m.productId, m.reason]));
+  const similarProducts = match.matches
+    .map((m) => products.find((p) => p.id === m.productId))
+    .filter((p): p is Product => p !== undefined);
+
   // Recalculated every time a filter or the location changes.
-  const matches = filterProducts(products, filters, location);
+  const results = filterProducts(similarProducts, filters, location);
 
   return (
     <section
@@ -59,50 +75,71 @@ export default function ProductResults({ products }: { products: Product[] }) {
       <h2 id="results-heading" className="text-2xl font-bold text-gray-900">
         Similar products near you
       </h2>
-
-      {/* Honest label: these aren't real matches yet. */}
-      <p className="mx-auto mt-2 max-w-xl rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
-        Sample results: these businesses and products are made up while we build
-        photo matching. Every photo shows the same list for now.
+      <p className="mt-2 text-gray-700">
+        We think this is:{" "}
+        <span className="font-semibold">{match.description}</span>
       </p>
 
-      <FilterBar
-        filters={filters}
-        onChange={setFilters}
-        locationStatus={locationStatus}
-        locationError={locationError}
-        onUseMyLocation={requestLocation}
-      />
-
-      {/* aria-live makes screen readers announce the new count when filters change. */}
-      <p className="mt-6 text-left text-sm text-gray-600" aria-live="polite">
-        Showing {matches.length} of {products.length} products
+      {/* Honest label: the matching is real, the shops are not (yet). */}
+      <p className="mx-auto mt-3 max-w-xl rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
+        Sample shops: these businesses and products are made up while we set up
+        real Toronto listings.
       </p>
 
-      {matches.length > 0 ? (
-        <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {matches.map(({ product, distanceKm }) => (
-            // "key" helps React keep track of each card in a list.
-            <ProductCard
-              key={product.id}
-              product={product}
-              distanceKm={distanceKm}
-            />
-          ))}
+      {similarProducts.length === 0 ? (
+        <div className="mt-8 rounded-2xl border border-dashed border-gray-300 p-10">
+          <p className="font-medium text-gray-800">
+            {match.isProduct
+              ? "We don't have anything similar in our list yet."
+              : "That doesn't look like something we can find in shops. Try a photo of a product."}
+          </p>
         </div>
       ) : (
-        <div className="mt-4 rounded-2xl border border-dashed border-gray-300 p-10">
-          <p className="font-medium text-gray-800">
-            No products match these filters.
-          </p>
-          <button
-            type="button"
-            onClick={() => setFilters(noFilters)}
-            className="mt-4 rounded-full bg-emerald-600 px-6 py-3 font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
+        <>
+          <FilterBar
+            filters={filters}
+            onChange={setFilters}
+            locationStatus={locationStatus}
+            locationError={locationError}
+            onUseMyLocation={requestLocation}
+          />
+
+          {/* aria-live makes screen readers announce the new count when filters change. */}
+          <p
+            className="mt-6 text-left text-sm text-gray-600"
+            aria-live="polite"
           >
-            Clear filters
-          </button>
-        </div>
+            Showing {results.length} of {similarProducts.length} similar
+            products, best match first
+          </p>
+
+          {results.length > 0 ? (
+            <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {results.map(({ product, distanceKm }) => (
+                // "key" helps React keep track of each card in a list.
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  distanceKm={distanceKm}
+                  reason={reasons.get(product.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-2xl border border-dashed border-gray-300 p-10">
+              <p className="font-medium text-gray-800">
+                No products match these filters.
+              </p>
+              <button
+                type="button"
+                onClick={() => setFilters(noFilters)}
+                className="mt-4 rounded-full bg-emerald-600 px-6 py-3 font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

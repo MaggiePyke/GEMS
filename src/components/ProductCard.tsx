@@ -12,9 +12,14 @@ const formatPrice = new Intl.NumberFormat("en-CA", {
 type ProductCardProps = {
   product: Product;
   distanceKm?: number | null; // only known once the shopper shares their location
+  reason?: string; // why this product was picked as similar
 };
 
-export default function ProductCard({ product, distanceKm }: ProductCardProps) {
+export default function ProductCard({
+  product,
+  distanceKm,
+  reason,
+}: ProductCardProps) {
   const { business } = product;
 
   return (
@@ -39,6 +44,8 @@ export default function ProductCard({ product, distanceKm }: ProductCardProps) {
       <p className="mt-2 text-lg font-semibold text-gray-900">
         {formatPrice(product.priceCad)}
       </p>
+
+      {reason && <p className="mt-2 text-sm italic text-gray-600">{reason}</p>}
 
       {/* Tags: only shown when they apply */}
       <div className="mt-3 flex flex-wrap gap-2">

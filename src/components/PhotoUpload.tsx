@@ -5,6 +5,21 @@
 import { useEffect, useRef, useState } from "react";
 import ProductResults from "@/components/ProductResults";
 import { sampleProducts } from "@/data/sampleProducts";
+import { shrinkPhoto } from "@/lib/shrinkPhoto";
+
+// What /api/match sends back (see src/app/api/match/route.ts).
+export type MatchResult = {
+  description: string;
+  isProduct: boolean;
+  matches: { productId: string; reason: string }[];
+};
+
+// Where we are in finding similar products for the current photo.
+type Matching =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "done"; result: MatchResult }
+  | { status: "error"; message: string };
 
 // Largest photo we accept: 10 MB. Phone photos are usually 2–5 MB.
 const MAX_SIZE_BYTES = 10 * 1024 * 1024;
@@ -17,6 +32,11 @@ export default function PhotoUpload() {
     previewUrl: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [matching, setMatching] = useState<Matching>({ status: "idle" });
+
+  // Counts photos chosen, so a slow answer for an old photo can't
+  // overwrite the answer for a newer one.
+  const latestRequest = useRef(0);
 
   // A "ref" lets us reach the hidden file picker so our nice button can open it.
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -51,11 +71,60 @@ export default function PhotoUpload() {
 
     setError(null);
     setPhoto({ name: file.name, previewUrl: URL.createObjectURL(file) });
+    findSimilarProducts(file);
+  }
+
+  // Shrinks the photo, sends it to our server at /api/match, and stores the answer.
+  async function findSimilarProducts(file: File) {
+    const requestNumber = ++latestRequest.current;
+    const isStillCurrent = () => requestNumber === latestRequest.current;
+    setMatching({ status: "loading" });
+
+    let smallPhoto: Blob;
+    try {
+      smallPhoto = await shrinkPhoto(file);
+    } catch {
+      if (isStillCurrent())
+        setMatching({
+          status: "error",
+          message:
+            "This browser can't read that photo format. Please try a JPG or PNG.",
+        });
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append("photo", smallPhoto, "photo.jpg");
+      const response = await fetch("/api/match", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json();
+      if (!isStillCurrent()) return;
+      if (!response.ok) {
+        setMatching({
+          status: "error",
+          message: data.error ?? "Something went wrong. Please try again.",
+        });
+        return;
+      }
+      setMatching({ status: "done", result: data as MatchResult });
+    } catch {
+      if (isStillCurrent())
+        setMatching({
+          status: "error",
+          message:
+            "We couldn't reach GEMS. Check your connection and try again.",
+        });
+    }
   }
 
   function removePhoto() {
+    latestRequest.current++; // ignore any answer still on its way
     setPhoto(null);
     setError(null);
+    setMatching({ status: "idle" });
   }
 
   // <> ... </> is a "fragment": it groups elements without adding an extra box.
@@ -129,8 +198,27 @@ export default function PhotoUpload() {
         )}
       </div>
 
-      {/* Once a photo is chosen, show the (sample) results underneath. */}
-      {photo && <ProductResults products={sampleProducts} />}
+      {/* Once a photo is chosen, show progress and then the results underneath. */}
+      {photo && matching.status === "loading" && (
+        <div
+          className="mt-12 flex items-center gap-3 text-gray-600"
+          role="status"
+        >
+          <span className="size-5 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+          Finding similar products…
+        </div>
+      )}
+      {photo && matching.status === "error" && (
+        <p
+          role="alert"
+          className="mt-12 max-w-md rounded-lg bg-red-50 px-4 py-3 text-red-700"
+        >
+          {matching.message}
+        </p>
+      )}
+      {photo && matching.status === "done" && (
+        <ProductResults products={sampleProducts} match={matching.result} />
+      )}
     </>
   );
 }

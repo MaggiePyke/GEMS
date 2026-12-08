@@ -50,9 +50,6 @@ export function filterProducts(
     matches.push({ product, distanceKm: distance });
   }
 
-  // When we know distances, show the closest first.
-  if (shopperLocation) {
-    matches.sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
-  }
+  // Products stay in the order they came in (best match first).
   return matches;
 }

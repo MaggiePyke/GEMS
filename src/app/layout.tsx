@@ -14,7 +14,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "GEMS: Shop Local Toronto",
-  description: "Upload a photo and find similar products from local Toronto businesses.",
+  description:
+    "Upload a photo and find similar products from local Toronto businesses.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
